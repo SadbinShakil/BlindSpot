@@ -1,0 +1,8 @@
+{
+  "name": "blind-spot",
+  "private": true,
+  "scripts": {
+    "server": "node server.js",
+    "dev": "npm run dev --prefix blind-spot-react"
+  }
+}

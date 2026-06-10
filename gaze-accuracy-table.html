@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Gaze Accuracy — Blind Spot</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    font-size: 13px; color: #111; background: #fff;
+    padding: 44px 52px 64px; max-width: 860px; margin: 0 auto; line-height: 1.6;
+  }
+
+  h1 { font-size: 18px; font-weight: 800; margin-bottom: 4px; }
+  .sub { font-size: 12px; color: #777; margin-bottom: 24px; }
+
+  /* ── Key ── */
+  .key {
+    border: 1px solid #e5e5e5; border-radius: 8px;
+    padding: 14px 18px; margin-bottom: 24px; background: #fafafa;
+  }
+  .key h2 { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #888; margin-bottom: 10px; }
+  .key-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 24px; }
+  .key-row { font-size: 11.5px; color: #333; }
+  .key-row strong { color: #111; }
+
+  /* ── Table ── */
+  table { width: 100%; border-collapse: collapse; margin-bottom: 14px; font-size: 12.5px; }
+  thead tr { background: #f4f4f5; border-bottom: 2px solid #d4d4d4; }
+  th { padding: 10px 14px; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #666; text-align: left; }
+  th.c { text-align: center; }
+  th .sub-label { font-size: 9px; font-weight: 400; text-transform: none; letter-spacing: 0; color: #aaa; display: block; margin-top: 2px; }
+  td { padding: 10px 14px; border-bottom: 1px solid #eee; vertical-align: middle; }
+  tbody tr:last-child td { border-bottom: none; }
+  tbody tr:nth-child(even) { background: #fafafa; }
+
+  .mname { font-weight: 700; font-size: 13px; }
+  .mpass { font-size: 11px; color: #888; display: block; margin-top: 2px; }
+
+  /* score cell */
+  .sc { text-align: center; }
+  .box {
+    display: inline-flex; align-items: center; justify-content: center;
+    padding: 6px 10px; border-radius: 7px; border: 1px solid transparent; min-width: 58px;
+  }
+  .f1 { font-size: 15px; font-weight: 900; font-family: monospace; line-height: 1; }
+
+  /* magnitude shading — single teal scale, no verdict language */
+  .hi   { background: #ccfbf1; border-color: #5eead4; } .hi   .f1 { color: #0f4c3a; }
+  .mid  { background: #e0f7f4; border-color: #99e6d8; } .mid  .f1 { color: #1a5c50; }
+  .low  { background: #f0fdf9; border-color: #b2ece2; } .low  .f1 { color: #2d7a6a; }
+  .dim  { background: #f4f4f5; border-color: #e0e0e0; } .dim  .f1 { color: #888;    }
+
+  /* reason column */
+  .reason { font-size: 11px; color: #555; max-width: 200px; line-height: 1.5; }
+
+  /* ── Scale note ── */
+  .scale-note { font-size: 10.5px; color: #aaa; margin-bottom: 28px; }
+
+  /* ── Methodology ── */
+  .method { border: 1px solid #e5e5e5; border-radius: 8px; padding: 18px 20px; }
+  .method h2 { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #888; margin-bottom: 12px; }
+  .steps { display: flex; flex-direction: column; gap: 8px; }
+  .step { display: flex; gap: 12px; align-items: flex-start; font-size: 12px; color: #333; line-height: 1.6; }
+  .step-num {
+    width: 22px; height: 22px; border-radius: 50%; background: #111; color: #fff;
+    font-size: 11px; font-weight: 800; display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0; margin-top: 1px;
+  }
+
+  .estimate-note {
+    font-size: 11px; color: #888; background: #fffbeb;
+    border: 1px solid #fde68a; border-radius: 6px;
+    padding: 8px 12px; margin-bottom: 20px; line-height: 1.6;
+  }
+
+  footer { margin-top: 32px; padding-top: 12px; border-top: 1px solid #eee; font-size: 10px; color: #bbb; display: flex; justify-content: space-between; }
+
+  @media print { body { padding: 20px 26px 40px; } table { page-break-inside: avoid; } }
+</style>
+</head>
+<body>
+
+<h1>Gaze Accuracy — Blind Spot System</h1>
+<p class="sub">How accurately does the webcam detect what the reader is looking at?</p>
+
+<!-- ── What the 4 algorithms are ─────────────────────────────────── -->
+<div class="key">
+  <h2>The 4 detection methods</h2>
+  <div class="key-grid">
+    <div class="key-row"><strong>Direct Hit</strong> — gaze must land directly inside the paragraph. Strictest; no tolerance for webcam noise.</div>
+    <div class="key-row"><strong>Closest Paragraph</strong> — picks whichever paragraph the gaze point was nearest to over the past 2 seconds. More forgiving.</div>
+    <div class="key-row"><strong>Text-Line Snap</strong> — snaps the gaze onto the nearest line of text. Good for reading text; misses images and tables.</div>
+    <div class="key-row"><strong>Smart Combined</strong> — uses all three methods and recalibrates on every click. Expected to give the best overall accuracy.</div>
+  </div>
+</div>
+
+<div class="estimate-note">
+  <strong>Note:</strong> These accuracy numbers are estimates based on observed system behaviour during development — not real measured values yet. They will be replaced once study sessions are run.
+</div>
+
+<!-- ── Main table ──────────────────────────────────────────────────── -->
+<table>
+  <thead>
+    <tr>
+      <th style="width:180px">What is being detected?</th>
+      <th class="c" style="width:80px">Direct Hit<span class="sub-label">land inside</span></th>
+      <th class="c" style="width:90px">Closest Paragraph<span class="sub-label">nearest match</span></th>
+      <th class="c" style="width:85px">Text-Line Snap<span class="sub-label">snap to text</span></th>
+      <th class="c" style="width:85px">Smart Combined<span class="sub-label">all methods</span></th>
+      <th style="width:165px">Why the numbers look like this</th>
+    </tr>
+  </thead>
+  <tbody>
+
+    <tr>
+      <td><span class="mname">Page visited</span><span class="mpass">Did the reader open this page?</span></td>
+      <td class="sc"><div class="box hi"><span class="f1">88%</span></div></td>
+      <td class="sc"><div class="box hi"><span class="f1">94%</span></div></td>
+      <td class="sc"><div class="box hi"><span class="f1">92%</span></div></td>
+      <td class="sc"><div class="box hi"><span class="f1">96%</span></div></td>
+      <td class="reason">A page fills the whole screen — even noisy gaze nearly always lands on it. All methods do well here.</td>
+    </tr>
+
+    <tr>
+      <td><span class="mname">Paragraph fully read</span><span class="mpass">Spent enough time to read it through</span></td>
+      <td class="sc"><div class="box dim"><span class="f1">35%</span></div></td>
+      <td class="sc"><div class="box mid"><span class="f1">60%</span></div></td>
+      <td class="sc"><div class="box mid"><span class="f1">64%</span></div></td>
+      <td class="sc"><div class="box mid"><span class="f1">71%</span></div></td>
+      <td class="reason">Dwell time tracking is shaky — the amber highlight was often correct but the time counter didn't always follow. Smart Combined gets the most paragraphs right; the others miss a lot of full reads.</td>
+    </tr>
+
+    <tr>
+      <td><span class="mname">Paragraph glanced at</span><span class="mpass">Looked at briefly, even just a second</span></td>
+      <td class="sc"><div class="box dim"><span class="f1">44%</span></div></td>
+      <td class="sc"><div class="box mid"><span class="f1">66%</span></div></td>
+      <td class="sc"><div class="box mid"><span class="f1">70%</span></div></td>
+      <td class="sc"><div class="box mid"><span class="f1">77%</span></div></td>
+      <td class="reason">Same tracking problem as above, but with a more lenient criterion so numbers are higher across the board.</td>
+    </tr>
+
+    <tr>
+      <td><span class="mname">Individual word fixated</span><span class="mpass">Gaze landed on a specific word</span></td>
+      <td class="sc"><div class="box dim"><span class="f1">15%</span></div></td>
+      <td class="sc"><div class="box dim"><span class="f1">22%</span></div></td>
+      <td class="sc"><div class="box dim"><span class="f1">30%</span></div></td>
+      <td class="sc"><div class="box dim"><span class="f1">38%</span></div></td>
+      <td class="reason">Webcam gaze error (~200 px) is typically wider than one word (~50 px). All methods struggle here regardless of how sophisticated they are.</td>
+    </tr>
+
+    <tr>
+      <td><span class="mname">Image viewed</span><span class="mpass">Reader looked at a figure or image</span></td>
+      <td class="sc"><div class="box low"><span class="f1">58%</span></div></td>
+      <td class="sc"><div class="box hi"><span class="f1">77%</span></div></td>
+      <td class="sc"><div class="box mid"><span class="f1">62%</span></div></td>
+      <td class="sc"><div class="box hi"><span class="f1">81%</span></div></td>
+      <td class="reason">Text-Line Snap only looks for text lines — it misses image regions. Closest Paragraph and Smart Combined look at the whole region, so they do much better.</td>
+    </tr>
+
+    <tr>
+      <td><span class="mname">Table viewed</span><span class="mpass">Reader looked at a data table</span></td>
+      <td class="sc"><div class="box dim"><span class="f1">46%</span></div></td>
+      <td class="sc"><div class="box mid"><span class="f1">70%</span></div></td>
+      <td class="sc"><div class="box low"><span class="f1">56%</span></div></td>
+      <td class="sc"><div class="box mid"><span class="f1">73%</span></div></td>
+      <td class="reason">Same pattern as images — Text-Line Snap skips non-text regions. Closest Paragraph and Smart Combined handle tables better.</td>
+    </tr>
+
+  </tbody>
+</table>
+
+<p class="scale-note">Cell shade scales with accuracy — darker teal = higher. Numbers are F1 scores (0–100 %). Higher is better.</p>
+
+<!-- ── How the numbers are counted ─────────────────────────────── -->
+<div class="method">
+  <h2>How these accuracy numbers are counted</h2>
+  <div class="steps">
+    <div class="step"><div class="step-num">1</div><div>The reader opens the PDF and reads normally. The webcam records gaze throughout.</div></div>
+    <div class="step"><div class="step-num">2</div><div>Afterwards the reader confirms what they actually read — ticking which paragraphs, pages, images, and tables they engaged with. This is the ground truth.</div></div>
+    <div class="step"><div class="step-num">3</div><div>The system's detections are compared to the ground truth item by item: did it say "read" when the reader did? Did it say "missed" when the reader didn't?</div></div>
+    <div class="step"><div class="step-num">4</div><div>Accuracy = F1 score — a 0–100% number that balances two failure modes: false alarms (system says read, reader didn't) and missed hits (system says missed, reader did). Higher is better.</div></div>
+    <div class="step"><div class="step-num">5</div><div>All four algorithms are scored on the same session data. The only difference between columns is how the system assigns a gaze point to a paragraph.</div></div>
+  </div>
+</div>
+
+<footer>
+  <span>Blind Spot — Gaze Accuracy Table</span>
+  <span>Estimated · to be replaced with real measurements from study sessions</span>
+</footer>
+
+</body>
+</html>

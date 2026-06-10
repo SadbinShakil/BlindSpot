@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title>Blind Spot</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://webgazer.cs.brown.edu/webgazer.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Segoe UI',sans-serif;background:#0d0d0d;color:#eee;display:flex;flex-direction:column;height:100vh;overflow:hidden}
+
+/* ── BIG RED GAZE DOT ── always on top ── */
+#dot{
+  position:fixed;width:40px;height:40px;border-radius:50%;
+  background:rgba(239,68,68,0.55);border:3px solid #ef4444;
+  pointer-events:none;transform:translate(-50%,-50%);
+  z-index:99999;display:none;
+  box-shadow:0 0 16px rgba(239,68,68,0.7);
+  transition:left .04s,top .04s;
+}
+
+/* ── TOP BAR ── */
+#topbar{
+  display:flex;align-items:center;gap:10px;
+  padding:8px 14px;background:#181818;border-bottom:1px solid #2a2a2a;
+  flex-shrink:0;
+}
+#topbar h1{font-size:13px;font-weight:800;letter-spacing:.1em;margin-right:auto;color:#fff}
+.btn{padding:5px 13px;border-radius:6px;font-size:12px;border:1px solid #3a3a3a;background:#222;color:#bbb;cursor:pointer}
+.btn:hover{background:#2a2a2a}
+.btn.blue{background:#2563eb;border-color:#2563eb;color:#fff}
+.btn.blue:hover{background:#1d4ed8}
+label.btn{cursor:pointer}
+#fileInput{display:none}
+#pill{font-size:11px;padding:3px 10px;border-radius:99px;border:1px solid #333;color:#555;background:#181818;white-space:nowrap}
+#pill.ok{border-color:#22c55e;color:#22c55e}
+#pill.cal{border-color:#f59e0b;color:#f59e0b}
+#pill.err{border-color:#ef4444;color:#ef4444}
+
+/* ── LAYOUT ── */
+#main{display:flex;flex:1;overflow:hidden}
+
+/* ── PDF ── */
+#pdfArea{flex:1;overflow:auto;background:#1c1c1c}
+#pdfInner{display:flex;flex-direction:column;align-items:center;gap:20px;padding:20px}
+#emptyMsg{color:#444;font-size:14px;padding:80px;text-align:center;line-height:2}
+
+.pWrap{position:relative;box-shadow:0 4px 28px rgba(0,0,0,.7)}
+.pWrap canvas{display:block}
+.tLayer{position:absolute;top:0;left:0;pointer-events:none;overflow:hidden}
+.tLayer span{position:absolute;color:transparent;white-space:pre;transform-origin:0 0;border-radius:2px;transition:background .07s,outline .07s}
+
+/* text box states */
+.tLayer span.box  {outline:1px solid rgba(34,197,94,.35)}
+.tLayer span.near {background:rgba(250,204,21,.12);outline:1px solid rgba(250,204,21,.4)}
+.tLayer span.hit  {background:rgba(250,204,21,.45);outline:2px solid #facc15}
+
+/* ── SIDE PANEL ── */
+#panel{width:290px;background:#131313;border-left:1px solid #262626;display:flex;flex-direction:column;overflow:hidden;flex-shrink:0}
+
+/* Currently reading */
+#readingSection{padding:14px;border-bottom:1px solid #1e1e1e}
+.sec-lbl{font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:#444;margin-bottom:6px}
+#readingText{font-size:16px;font-weight:700;color:#facc15;line-height:1.4;min-height:22px;word-break:break-word}
+
+/* Metrics */
+#metricsSection{padding:10px 14px;border-bottom:1px solid #1e1e1e;display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-family:monospace;font-size:11px}
+.ml{color:#444}
+.mv{color:#22c55e}
+.mv.y{color:#facc15}
+.mv.r{color:#ef4444}
+.mv.g{color:#22c55e}
+
+/* Candidates */
+#candSection{padding:10px 14px;border-bottom:1px solid #1e1e1e}
+.cand{margin-bottom:7px;padding:6px 9px;background:#1a1a1a;border-radius:5px;border-left:2px solid #2a2a2a}
+.cand.top{border-left-color:#facc15}
+.ctext{font-size:11px;color:#ccc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:3px}
+.cbar-bg{background:#222;border-radius:99px;height:3px}
+.cbar-fill{height:3px;border-radius:99px;background:#facc15;transition:width .2s}
+.cpct{font-size:9px;color:#555;margin-top:2px}
+
+/* Log */
+#logLbl{font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:#444;padding:8px 14px 4px}
+#logBox{flex:1;overflow-y:auto;padding:4px 10px;display:flex;flex-direction:column;gap:3px}
+.le{background:#181818;border-radius:4px;padding:5px 8px;font-size:11px;border-left:2px solid #2563eb;animation:fi .2s}
+.lt{color:#3a3a3a;font-size:9px}
+.ls{color:#bbb;line-height:1.4}
+@keyframes fi{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
+
+/* ── CALIBRATION ── */
+#calibLayer{display:none;position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.8)}
+#calibLayer.on{display:block}
+#calibBar{
+  position:absolute;top:20px;left:50%;transform:translateX(-50%);
+  background:#111;border:1px solid #333;color:#aaa;font-size:13px;
+  padding:8px 22px;border-radius:99px;white-space:nowrap;
+}
+.cdot{
+  position:absolute;width:30px;height:30px;border-radius:50%;
+  background:#f59e0b;transform:translate(-50%,-50%);cursor:pointer;
+  box-shadow:0 0 0 10px rgba(245,158,11,.2);
+  animation:pu 1.2s ease-in-out infinite;
+}
+.cdot:hover{transform:translate(-50%,-50%) scale(1.25)}
+.cdot.done{background:#22c55e;box-shadow:0 0 0 10px rgba(34,197,94,.15);animation:none;cursor:default}
+@keyframes pu{0%,100%{box-shadow:0 0 0 10px rgba(245,158,11,.2)}50%{box-shadow:0 0 0 20px rgba(245,158,11,.04)}}
+</style>
+</head>
+<body>
+
+<!-- THE GAZE DOT — big red circle, shows immediately when webcam starts -->
+<div id="dot"></div>
+
+<div id="topbar">
+  <h1>BLIND SPOT</h1>
+  <label class="btn" for="fileInput">Open PDF</label>
+  <input type="file" id="fileInput" accept="application/pdf"/>
+  <span id="pill">Idle</span>
+  <button class="btn" id="boxBtn" onclick="toggleBoxes()">Show text boxes</button>
+  <button class="btn blue" id="startBtn" onclick="startEyeTracking()">Start Eye Tracking</button>
+  <button class="btn" id="recalBtn" style="display:none" onclick="recalibrate()">Recalibrate</button>
+</div>
+
+<div id="main">
+  <div id="pdfArea">
+    <div id="pdfInner">
+      <div id="emptyMsg">1. Open a PDF<br/>2. Click "Start Eye Tracking"<br/>3. Follow calibration dots<br/>4. Look at any text — the red dot shows where you're looking</div>
+    </div>
+  </div>
+
+  <div id="panel">
+    <div id="readingSection">
+      <div class="sec-lbl">Currently Reading</div>
+      <div id="readingText">—</div>
+    </div>
+
+    <div id="metricsSection">
+      <div class="ml">GAZE X,Y</div>  <div class="mv y" id="mXY">–</div>
+      <div class="ml">WEBCAM</div>    <div class="mv" id="mCam">off</div>
+      <div class="ml">FACE</div>      <div class="mv" id="mFace">–</div>
+      <div class="ml">CALIB</div>     <div class="mv" id="mCalib">0 / 9 pts</div>
+      <div class="ml">TOP MATCH</div> <div class="mv y" id="mMatch">–</div>
+      <div class="ml">CONFIDENCE</div><div class="mv y" id="mConf">–</div>
+    </div>
+
+    <div id="candSection">
+      <div class="sec-lbl">Text Candidates (by proximity)</div>
+      <div id="candList"></div>
+    </div>
+
+    <div id="logLbl">Reading Log</div>
+    <div id="logBox"></div>
+  </div>
+</div>
+
+<!-- Calibration overlay — dots appear here -->
+<div id="calibLayer">
+  <div id="calibBar">Look at the yellow dot and click it — 1 / 9</div>
+</div>
+
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc =
+  'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+// ─────────────────────────────────────────────────────────────────────────
+// STATE
+// ─────────────────────────────────────────────────────────────────────────
+let pages       = [];
+let smoothX     = -1, smoothY = -1;   // -1 = not initialized yet
+let calibrated  = false;
+let calibPts    = 0;
+let showBoxes   = false;
+let lastLogStr  = '', lastLogAt = 0;
+let gazeActive  = false;
+
+const SMOOTH = 0.2;   // EMA — lower = smoother but slower
+const SIGMA  = 90;    // uncertainty radius in px (tune after seeing accuracy)
+
+// ─────────────────────────────────────────────────────────────────────────
+// HELPERS
+// ─────────────────────────────────────────────────────────────────────────
+const $  = id => document.getElementById(id);
+const esc = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+
+function setPill(cls, txt) {
+  const p = $('pill');
+  p.className = cls || '';
+  p.textContent = txt;
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// PDF RENDERING
+// ─────────────────────────────────────────────────────────────────────────
+const DPR    = window.devicePixelRatio || 1;
+const RENDER = 1.5;
+
+$('fileInput').addEventListener('change', async e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const buf = await file.arrayBuffer();
+  const doc = await pdfjsLib.getDocument({ data: buf }).promise;
+  const inner = $('pdfInner');
+  inner.innerHTML = '';
+  pages = [];
+  for (let i = 1; i <= doc.numPages; i++) await renderPage(doc, i);
+});
+
+async function renderPage(doc, num) {
+  const page = await doc.getPage(num);
+  const vp   = page.getViewport({ scale: RENDER });
+
+  const wrap = document.createElement('div');
+  wrap.className = 'pWrap';
+  wrap.style.cssText = `width:${vp.width}px;height:${vp.height}px`;
+
+  // Canvas
+  const canvas = document.createElement('canvas');
+  canvas.width  = vp.width  * DPR;
+  canvas.height = vp.height * DPR;
+  canvas.style.cssText = `width:${vp.width}px;height:${vp.height}px`;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(DPR, DPR);
+  await page.render({ canvasContext: ctx, viewport: vp }).promise;
+
+  // Text layer
+  const tl = document.createElement('div');
+  tl.className = 'tLayer';
+  tl.style.cssText = `width:${vp.width}px;height:${vp.height}px`;
+
+  const spans = [];
+  const tc = await page.getTextContent();
+
+  for (const item of tc.items) {
+    if (!item.str.trim()) continue;
+    const tx = pdfjsLib.Util.transform(vp.transform, item.transform);
+    const [a, b, c, d, x, y] = tx;
+    const h = item.height > 0 ? item.height * Math.sqrt(c*c + d*d) : Math.abs(d) * 1.1;
+    const w = item.width  * Math.sqrt(a*a + b*b);
+    const span = document.createElement('span');
+    span.textContent = item.str;
+    span.style.cssText = `left:${x}px;top:${y-h}px;width:${w}px;height:${h}px;font-size:${Math.abs(d)}px`;
+    const ang = Math.atan2(b, a);
+    if (ang) span.style.transform = `rotate(${ang}rad)`;
+    if (showBoxes) span.classList.add('box');
+    tl.appendChild(span);
+    spans.push({ span, str: item.str.trim() });
+  }
+
+  wrap.appendChild(canvas);
+  wrap.appendChild(tl);
+  $('pdfInner').appendChild(wrap);
+  pages.push({ wrap, spans });
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// DEBUG: show text bounding boxes
+// ─────────────────────────────────────────────────────────────────────────
+function toggleBoxes() {
+  showBoxes = !showBoxes;
+  $('boxBtn').textContent = showBoxes ? 'Hide text boxes' : 'Show text boxes';
+  pages.forEach(p => p.spans.forEach(s => s.span.classList.toggle('box', showBoxes)));
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// EYE TRACKING — WebGazer
+// ─────────────────────────────────────────────────────────────────────────
+function startEyeTracking() {
+  $('startBtn').style.display = 'none';
+  setPill('cal', 'Starting webcam…');
+
+  // Hide WebGazer's own UI elements
+  injectHide();
+
+  // Set gaze listener BEFORE begin()
+  webgazer.setGazeListener(onGaze);
+
+  // FIX: This prevents WebGazer from trying to load corrupted IndexedDB models 
+  // from previous sessions, which is exactly what causes the 't is not a function' crash.
+  webgazer.saveDataAcrossSessions(false);
+
+  webgazer.begin()
+    .then(() => {
+      $('mCam').textContent = 'ON';
+      $('mCam').className   = 'mv g';
+      setPill('cal', 'Calibrating');
+      showCalib();
+    })
+    .catch(err => {
+      setPill('err', 'Error: ' + err.message);
+      $('startBtn').style.display = '';
+    });
+}
+
+function injectHide() {
+  if ($('_wghide')) return;
+  const s = document.createElement('style');
+  s.id = '_wghide';
+  s.textContent = '#webgazerVideoContainer,#webgazerFaceOverlay,#webgazerFaceFeedbackBox{display:none!important}';
+  document.head.appendChild(s);
+}
+
+// Called by WebGazer ~60fps
+function onGaze(data) {
+  $('mFace').textContent  = data ? 'detected' : 'not found';
+  $('mFace').className    = data ? 'mv g' : 'mv r';
+
+  if (!data) return;
+
+  gazeActive = true;
+
+  if (smoothX < 0) { smoothX = data.x; smoothY = data.y; }
+
+  // ── VELOCITY-BASED DYNAMIC SMOOTHING ──
+  // Fast movements (saccades) update quickly, slow movements (fixations) smooth heavily.
+  const dx = data.x - smoothX;
+  const dy = data.y - smoothY;
+  const dist = Math.sqrt(dx*dx + dy*dy);
+  
+  let alpha = 0.08; // Heavy smoothing for steady fixations
+  if (dist > 50) alpha = 0.4;  // Fast snap for large jumps between words/lines
+  else if (dist > 20) alpha = 0.15; // Medium smoothing for small adjustments
+
+  smoothX = alpha * data.x + (1 - alpha) * smoothX;
+  smoothY = alpha * data.y + (1 - alpha) * smoothY;
+
+  $('mXY').textContent = `${Math.round(smoothX)}, ${Math.round(smoothY)}`;
+
+  detectText(smoothX, smoothY);
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// TEXT DETECTION
+// ─────────────────────────────────────────────────────────────────────────
+function detectText(gx, gy) {
+  const results = [];
+
+  // 1. Line Magnetic Snapping (Y-axis)
+  let closestLineY = gy;
+  let minDiffY = Infinity;
+
+  pages.forEach(p => {
+    p.spans.forEach(({ span }) => {
+      const r = span.getBoundingClientRect();
+      const cy = (r.top + r.bottom) / 2;
+      const diffY = Math.abs(gy - cy);
+      // Only snap if we are looking horizontally near the word
+      if (gx >= r.left - 100 && gx <= r.right + 100) {
+         if (diffY < minDiffY) {
+            minDiffY = diffY;
+            closestLineY = cy;
+         }
+      }
+    });
+  });
+
+  // Apply a magnetic pull to the nearest text line
+  let magY = gy;
+  if (minDiffY < 40) {
+     magY = gy * 0.35 + closestLineY * 0.65; // 65% magnetic snap
+  }
+
+  // Move the RED DOT with the snapped coordinates
+  const dot = $('dot');
+  dot.style.left = gx + 'px';
+  dot.style.top  = magY + 'px';
+  dot.style.display = 'block';
+
+  pages.forEach(p => {
+    p.spans.forEach(({ span, str }) => {
+      span.classList.remove('hit', 'near');
+      const r   = span.getBoundingClientRect();
+      const cx  = (r.left + r.right)  / 2;
+      const cy  = (r.top  + r.bottom) / 2;
+      
+      const dX = gx - cx;
+      const dY = magY - cy;
+      const d  = Math.sqrt((dX * dX) + (dY * dY * 1.5)); 
+      
+      const conf = Math.exp(-(d * d) / (2 * SIGMA * SIGMA));
+      if (conf > 0.005) results.push({ span, str, d, conf });
+    });
+  });
+
+  results.sort((a, b) => b.conf - a.conf);
+
+  if (results.length === 0) {
+    $('readingText').textContent = '—';
+    $('candList').innerHTML = '';
+    $('mMatch').textContent = '–';
+    $('mConf').textContent  = '–';
+    return;
+  }
+
+  // Highlight top match + nearby
+  results[0].span.classList.add('hit');
+  results.slice(1, 5).forEach(r => r.span.classList.add('near'));
+
+  const top = results[0];
+  const pct = Math.round(top.conf * 100);
+
+  $('readingText').textContent = top.str;
+  $('mMatch').textContent      = top.str.slice(0, 22) + (top.str.length > 22 ? '…' : '');
+  $('mConf').textContent       = pct + '%';
+
+  // Candidates panel — top 3
+  const cl = $('candList');
+  cl.innerHTML = '';
+  results.slice(0, 3).forEach((r, i) => {
+    const p = Math.round(r.conf * 100);
+    const el = document.createElement('div');
+    el.className = 'cand' + (i === 0 ? ' top' : '');
+    el.innerHTML = `
+      <div class="ctext">${esc(r.str)}</div>
+      <div class="cbar-bg"><div class="cbar-fill" style="width:${p}%"></div></div>
+      <div class="cpct">${p}% conf &nbsp;·&nbsp; ${Math.round(r.d)}px away</div>
+    `;
+    cl.appendChild(el);
+  });
+
+  // Log (only when calibrated and confident)
+  if (calibrated && pct > 30) addLog(top.str);
+}
+
+function addLog(str) {
+  if (!str || str.length < 2) return;
+  const now = Date.now();
+  if (str === lastLogStr && now - lastLogAt < 900) return;
+  lastLogStr = str; lastLogAt = now;
+
+  const el = document.createElement('div');
+  el.className = 'le';
+  el.innerHTML = `<div class="lt">${new Date().toLocaleTimeString()}</div><div class="ls">${esc(str)}</div>`;
+  const box = $('logBox');
+  box.prepend(el);
+  while (box.children.length > 80) box.removeChild(box.lastChild);
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// CALIBRATION
+// ─────────────────────────────────────────────────────────────────────────
+const CALIB_POSITIONS = [
+  [.1,.12],[.5,.12],[.9,.12],
+  [.1,.5 ],[.5,.5 ],[.9,.5 ],
+  [.1,.88],[.5,.88],[.9,.88],
+];
+
+function showCalib() {
+  const layer = $('calibLayer');
+  layer.classList.add('on');
+  // Remove old dots if recalibrating
+  layer.querySelectorAll('.cdot').forEach(d => d.remove());
+  calibPts = 0;
+  updateCalibBar();
+
+  CALIB_POSITIONS.forEach(([rx, ry]) => {
+    const dot = document.createElement('div');
+    dot.className = 'cdot';
+    dot.style.left = (rx * 100) + '%';
+    dot.style.top  = (ry * 100) + '%';
+    layer.appendChild(dot);
+    dot.addEventListener('click', () => {
+      if (dot.classList.contains('done')) return;
+      dot.classList.add('done');
+      calibPts++;
+      $('mCalib').textContent = `${calibPts} / 9 pts`;
+      updateCalibBar();
+      if (calibPts >= CALIB_POSITIONS.length) doneCalib();
+    });
+  });
+}
+
+function updateCalibBar() {
+  $('calibBar').textContent = calibPts >= CALIB_POSITIONS.length
+    ? 'All done — starting tracking!'
+    : `Look at the yellow dot and click it — ${calibPts + 1} / ${CALIB_POSITIONS.length}`;
+}
+
+function doneCalib() {
+  setTimeout(() => {
+    $('calibLayer').classList.remove('on');
+    calibrated = true;
+    $('mCalib').textContent = '9 / 9 ✓';
+    $('recalBtn').style.display = '';
+    setPill('ok', 'Tracking active');
+  }, 700);
+}
+
+function recalibrate() {
+  calibrated = false;
+  setPill('cal', 'Recalibrating');
+  showCalib();
+}
+</script>
+</body>
+</html>
